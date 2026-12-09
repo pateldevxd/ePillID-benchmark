@@ -112,7 +112,7 @@ def microavg_precision(predictions_df, report_k_prec_indices = 4, do_pr_plot = T
         correct_indices = np.squeeze(correct_indices)
 
         scores = np.stack(predictions_df.score.values, axis = 0)
-        labels = np.zeros((size, n_classes), dtype=np.int)
+        labels = np.zeros((size, n_classes), dtype=np.int8)   # one-hot; int8 saves ~130 MB at 3745 x 4902
         labels[np.arange(len(labels)), correct_indices] = 1
 
         # print('Calculating precision. Labels {} and scores {}'.format(labels.shape, probs.shape))
@@ -180,7 +180,7 @@ def all_avg_precision(predictions_df, do_pr_plot=True, per_class=True):
     correct_indices = np.stack(predictions_df.correct_index.values, axis=0)
     correct_indices = np.squeeze(correct_indices)
 
-    labels = np.zeros((size, n_classes), dtype=np.int)
+    labels = np.zeros((size, n_classes), dtype=np.int8)   # one-hot; int8 saves ~130 MB at 3745 x 4902
     labels[np.arange(len(labels)), correct_indices] = 1
 
     print("all_avg_precision", predictions_df.shape, labels.shape, scores.shape, n_classes, size)
@@ -254,14 +254,12 @@ def global_average_precision(labels, scores, k=None):
     if k is None:
         k = len(labels[0])
 
-    flat_labels = []
-    flat_scores = []
-    scores_index = np.argsort(-scores, axis=1)
-
-    # TODO: should be a better way?
-    for i in range(len(labels)):
-        flat_labels += labels[i][scores_index[i][:k]].tolist()
-        flat_scores += scores[i][scores_index[i][:k]].tolist()
+    # each row's top-k, in the same order as the original per-row Python lists, without
+    # building lists of every score (over 1 GB at 3745 queries x 4902 classes: OOM on the Jetson)
+    scores_index = np.argsort(-scores, axis=1)[:, :k]
+    flat_labels = np.take_along_axis(labels, scores_index, axis=1).ravel()
+    flat_scores = np.take_along_axis(scores, scores_index, axis=1).ravel()
+    del scores_index
 
     return average_precision_score(flat_labels, flat_scores)
 
