@@ -1,3 +1,5 @@
+import os
+
 from imgaug import augmenters as iaa
 
 sometimes = lambda aug: iaa.Sometimes(0.5, aug)
@@ -65,5 +67,19 @@ max_scale = 1.0, add_perspective = False
         iaa.AdditiveGaussianNoise(loc=0, scale=(0.0, 5*addgn_base_cons*255), per_channel=0.5),
         iaa.GaussianBlur(sigma=(0, low_gblur)),
     ])
-    
+
+    if os.environ.get('MEDICINEAI_PHOTO_AUG') == '1':
+        # Phone-photo failure modes for consumer images: out-of-focus or shaken photos,
+        # dim light and heavy JPEG compression (the served model lost 26 points top-1 on blur).
+        print("Adding phone-photo augmentation (blur, motion blur, dimming, JPEG)")
+        cons_seq = iaa.Sequential([
+            cons_seq,
+            iaa.Sometimes(0.4, iaa.OneOf([
+                iaa.GaussianBlur(sigma=(0.8, 3.0)),
+                iaa.MotionBlur(k=(3, 9)),
+            ])),
+            iaa.Sometimes(0.3, iaa.Multiply((0.4, 0.9))),
+            iaa.Sometimes(0.4, iaa.JpegCompression(compression=(50, 90))),
+        ])
+
     return affine_seq, ref_seq, cons_seq

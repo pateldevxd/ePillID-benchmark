@@ -3,6 +3,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
 from torch.optim import lr_scheduler
+import os as _os
+
+# Validation metric that picks the best checkpoint, drives early stopping and the LR schedule.
+# micro-ap (default, as upstream) or e.g. top1-acc, which is steadier on noisy scene validation crops.
+SELECT_METRIC = _os.environ.get('MEDICINEAI_SELECT_METRIC', 'micro-ap')
 
 import time, os, sys, inspect, copy, datetime, warnings
 import numpy as np
@@ -321,8 +326,8 @@ def hneg_train_model(model, optimizer, scheduler,
                     plt.close('all')
                     gc.collect()
 
-                best_value, best_checkpoint_index = epoch_metrics['val']['micro-ap'].best(mode='max')
-                if best_checkpoint_index + 1 == len(epoch_metrics['val']['micro-ap'].history):
+                best_value, best_checkpoint_index = epoch_metrics['val'][SELECT_METRIC].best(mode='max')
+                if best_checkpoint_index + 1 == len(epoch_metrics['val'][SELECT_METRIC].history):
                     has_waited = 1
                     best_model_wts = copy.deepcopy(model.state_dict())
 
@@ -346,7 +351,7 @@ def hneg_train_model(model, optimizer, scheduler,
                     has_waited += 1
 
                 if type(scheduler) is lr_scheduler.ReduceLROnPlateau:
-                    scheduler.step(-1.0 * epoch_metrics['val']['micro-ap'].value)
+                    scheduler.step(-1.0 * epoch_metrics['val'][SELECT_METRIC].value)
                 else:
                     scheduler.step()
 
@@ -379,7 +384,7 @@ def hneg_train_model(model, optimizer, scheduler,
 
     time_elapsed = time.time() - since
     print('Training complete in {:.0f}m {:.0f}s'.format(time_elapsed // 60, time_elapsed % 60))
-    _, best_epoch = epoch_metrics['val']['micro-ap'].best(mode='max')
+    _, best_epoch = epoch_metrics['val'][SELECT_METRIC].best(mode='max')
 
     best_metrics = {'best_epoch': best_epoch}
     for k, v in epoch_metrics['val'].items():
